@@ -1,0 +1,15 @@
+{
+  "apiKey": "AIzaSyDc470d3MqzLsBR2Hc4cJcD5TLOl01NbNM",
+
+  "authDomain": "iot-cloud-dashboard.firebaseapp.com",
+
+  "projectId": "iot-cloud-dashboard",
+
+  "storageBucket": "iot-cloud-dashboard.firebasestorage.app",
+
+  "messagingSenderId": "892966304400",
+
+  "appId": "1:892966304400:web:5a5c0c8aea96ac32343615",
+
+  "measurementId": "G-N81D0ZDWHY"
+}

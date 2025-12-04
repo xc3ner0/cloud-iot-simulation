@@ -1,0 +1,775 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>IoT Monitoring Dashboard</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/3.9.1/chart.min.js"></script>
+    
+    <!-- Firebase SDK -->
+    <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-firestore-compat.js"></script>
+    
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            padding: 20px;
+        }
+
+        .container {
+            max-width: 1400px;
+            margin: 0 auto;
+        }
+
+        .header {
+            background: rgba(255, 255, 255, 0.95);
+            padding: 30px;
+            border-radius: 15px;
+            margin-bottom: 20px;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.2);
+        }
+
+        h1 {
+            color: #667eea;
+            font-size: 2.5em;
+            margin-bottom: 10px;
+        }
+
+        .subtitle {
+            color: #64748b;
+            font-size: 1.1em;
+            margin-bottom: 15px;
+        }
+
+        .status {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            margin-top: 15px;
+        }
+
+        .status-indicator {
+            width: 12px;
+            height: 12px;
+            border-radius: 50%;
+            background: #ef4444;
+        }
+
+        .status-indicator.connected {
+            background: #4ade80;
+            animation: pulse 2s infinite;
+        }
+
+        .firebase-status {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            padding: 8px 16px;
+            background: rgba(239, 68, 68, 0.1);
+            border-radius: 8px;
+            margin-left: 15px;
+            font-size: 0.9em;
+        }
+
+        .firebase-status.connected {
+            background: rgba(74, 222, 128, 0.1);
+            color: #22c55e;
+        }
+
+        .firebase-status.disconnected {
+            background: rgba(239, 68, 68, 0.1);
+            color: #ef4444;
+        }
+
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.5; }
+        }
+
+        .firebase-config {
+            background: rgba(255, 255, 255, 0.95);
+            padding: 25px;
+            border-radius: 15px;
+            margin-bottom: 20px;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.2);
+        }
+
+        .firebase-config h3 {
+            color: #334155;
+            margin-bottom: 15px;
+        }
+
+        .firebase-config textarea {
+            width: 100%;
+            min-height: 150px;
+            padding: 15px;
+            border: 2px solid #e2e8f0;
+            border-radius: 8px;
+            font-family: 'Courier New', monospace;
+            font-size: 14px;
+            resize: vertical;
+        }
+
+        .firebase-config button {
+            margin-top: 10px;
+            margin-right: 10px;
+        }
+
+        .btn-disconnect {
+            background: linear-gradient(135deg, #ef4444, #dc2626);
+            color: white;
+        }
+
+        .config-instructions {
+            background: #fef3c7;
+            border-left: 4px solid #f59e0b;
+            padding: 15px;
+            margin-bottom: 15px;
+            border-radius: 4px;
+            font-size: 0.95em;
+        }
+
+        .config-instructions strong {
+            color: #92400e;
+        }
+
+        .controls {
+            background: rgba(255, 255, 255, 0.95);
+            padding: 20px;
+            border-radius: 15px;
+            margin-bottom: 20px;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.2);
+            display: flex;
+            gap: 15px;
+            flex-wrap: wrap;
+        }
+
+        button {
+            padding: 12px 25px;
+            border: none;
+            border-radius: 8px;
+            font-size: 16px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.3s;
+        }
+
+        .btn-start {
+            background: linear-gradient(135deg, #4ade80, #22c55e);
+            color: white;
+        }
+
+        .btn-stop {
+            background: linear-gradient(135deg, #f87171, #ef4444);
+            color: white;
+        }
+
+        .btn-reset {
+            background: linear-gradient(135deg, #94a3b8, #64748b);
+            color: white;
+        }
+
+        .btn-export {
+            background: linear-gradient(135deg, #3b82f6, #2563eb);
+            color: white;
+        }
+
+        .btn-config {
+            background: linear-gradient(135deg, #f59e0b, #d97706);
+            color: white;
+        }
+
+        button:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 5px 15px rgba(0, 0, 0, 0.2);
+        }
+
+        button:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+            transform: none;
+        }
+
+        .metrics {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+            gap: 20px;
+            margin-bottom: 20px;
+        }
+
+        .metric-card {
+            background: rgba(255, 255, 255, 0.95);
+            padding: 25px;
+            border-radius: 15px;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.2);
+        }
+
+        .metric-header {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            margin-bottom: 15px;
+            color: #64748b;
+            font-weight: 600;
+        }
+
+        .metric-icon {
+            font-size: 2em;
+        }
+
+        .metric-value {
+            font-size: 3em;
+            font-weight: bold;
+            margin-bottom: 10px;
+        }
+
+        .metric-avg {
+            color: #64748b;
+            font-size: 0.9em;
+        }
+
+        .temp { color: #f97316; }
+        .humidity { color: #3b82f6; }
+        .cpu { color: #a855f7; }
+
+        .charts {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(500px, 1fr));
+            gap: 20px;
+            margin-bottom: 20px;
+        }
+
+        .chart-container {
+            background: rgba(255, 255, 255, 0.95);
+            padding: 25px;
+            border-radius: 15px;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.2);
+        }
+
+        .chart-title {
+            font-size: 1.3em;
+            font-weight: 600;
+            color: #334155;
+            margin-bottom: 15px;
+        }
+
+        .stats-footer {
+            background: rgba(255, 255, 255, 0.95);
+            padding: 25px;
+            border-radius: 15px;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.2);
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 20px;
+            text-align: center;
+        }
+
+        .stat-label {
+            color: #64748b;
+            font-size: 0.9em;
+            margin-bottom: 5px;
+        }
+
+        .stat-value {
+            font-size: 1.5em;
+            font-weight: bold;
+            color: #334155;
+        }
+
+        .hidden {
+            display: none;
+        }
+
+        @media (max-width: 768px) {
+            .charts {
+                grid-template-columns: 1fr;
+            }
+            h1 {
+                font-size: 1.8em;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>🌐 IoT Monitoring Dashboard</h1>
+            <p class="subtitle">Real-time sensor data with Firebase Firestore integration</p>
+            <div class="status">
+                <div class="status-indicator" id="statusIndicator"></div>
+                <span id="statusText">Disconnected</span>
+                <span class="firebase-status disconnected" id="firebaseStatus">
+                    ☁️ Firebase: Not Connected
+                </span>
+            </div>
+        </div>
+
+        <!-- Firebase Configuration Panel -->
+        <div class="firebase-config" id="configPanel">
+            <h3>⚙️ Firebase Configuration</h3>
+            <div class="config-instructions">
+                <strong>Setup Instructions:</strong><br>
+                1. Go to <a href="https://console.firebase.google.com" target="_blank">Firebase Console</a><br>
+                2. Create a new project or select existing one<br>
+                3. Go to Project Settings → General → Your apps → Web app<br>
+                4. Copy your Firebase config and paste it below (JSON format)<br>
+                5. Click "Connect to Firebase"
+            </div>
+            <textarea id="firebaseConfigInput" placeholder='{
+  "apiKey": "YOUR_API_KEY",
+  "authDomain": "your-project.firebaseapp.com",
+  "projectId": "your-project-id",
+  "storageBucket": "your-project.appspot.com",
+  "messagingSenderId": "123456789",
+  "appId": "1:123456789:web:abc123def456"
+}'></textarea>
+            <button class="btn-config" onclick="initializeFirebase()">🔗 Connect to Firebase</button>
+            <button class="btn-disconnect" onclick="disconnectFirebase()">🔌 Disconnect & Clear</button>
+            <button class="btn-reset" onclick="toggleConfigPanel()">❌ Cancel</button>
+        </div>
+
+        <div class="controls">
+            <button class="btn-start" id="startBtn">▶️ Start IoT Device</button>
+            <button class="btn-stop" id="stopBtn" disabled>⏹️ Stop Device</button>
+            <button class="btn-reset" id="resetBtn">🔄 Reset Data</button>
+            <button class="btn-export" id="exportBtn">📥 Export Data</button>
+            <button class="btn-config" onclick="toggleConfigPanel()">⚙️ Configure Firebase</button>
+        </div>
+
+        <div class="metrics">
+            <div class="metric-card">
+                <div class="metric-header">
+                    <span class="metric-icon">🌡️</span>
+                    <span>Temperature</span>
+                </div>
+                <div class="metric-value temp" id="tempValue">0.0°C</div>
+                <div class="metric-avg">Average: <span id="tempAvg">0.0°C</span></div>
+            </div>
+
+            <div class="metric-card">
+                <div class="metric-header">
+                    <span class="metric-icon">💧</span>
+                    <span>Humidity</span>
+                </div>
+                <div class="metric-value humidity" id="humidityValue">0.0%</div>
+                <div class="metric-avg">Average: <span id="humidityAvg">0.0%</span></div>
+            </div>
+
+            <div class="metric-card">
+                <div class="metric-header">
+                    <span class="metric-icon">💻</span>
+                    <span>CPU Usage</span>
+                </div>
+                <div class="metric-value cpu" id="cpuValue">0.0%</div>
+                <div class="metric-avg">Average: <span id="cpuAvg">0.0%</span></div>
+            </div>
+        </div>
+
+        <div class="charts">
+            <div class="chart-container">
+                <div class="chart-title">Temperature & Humidity Over Time</div>
+                <canvas id="tempHumidityChart"></canvas>
+            </div>
+
+            <div class="chart-container">
+                <div class="chart-title">CPU Usage Over Time</div>
+                <canvas id="cpuChart"></canvas>
+            </div>
+        </div>
+
+        <div class="stats-footer">
+            <div>
+                <div class="stat-label">Data Points</div>
+                <div class="stat-value" id="dataPoints">0</div>
+            </div>
+            <div>
+                <div class="stat-label">Last Update</div>
+                <div class="stat-value" id="lastUpdate">--:--:--</div>
+            </div>
+            <div>
+                <div class="stat-label">Cloud Storage</div>
+                <div class="stat-value" id="cloudStorage">☁️ Not Connected</div>
+            </div>
+            <div>
+                <div class="stat-label">Device Status</div>
+                <div class="stat-value" id="deviceStatus">🔴 Idle</div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Global Variables
+        let isRunning = false;
+        let intervalId = null;
+        let sensorData = [];
+        let tempHumidityChart;
+        let cpuChart;
+        let db = null;
+        let firebaseInitialized = false;
+        const MAX_POINTS = 20;
+        const UPDATE_INTERVAL = 2000;
+
+        // Initialize when page loads
+        window.addEventListener('DOMContentLoaded', function() {
+            console.log('🚀 Dashboard loaded');
+            initCharts();
+            setupEventListeners();
+            loadSavedConfig();
+            toggleConfigPanel(); // Show config panel initially
+        });
+
+        // Load saved Firebase config from localStorage
+        function loadSavedConfig() {
+            const savedConfig = localStorage.getItem('firebaseConfig');
+            if (savedConfig) {
+                try {
+                    const config = JSON.parse(savedConfig);
+                    document.getElementById('firebaseConfigInput').value = JSON.stringify(config, null, 2);
+                    initializeFirebase();
+                    toggleConfigPanel(); // Hide config panel if auto-connected
+                } catch (e) {
+                    console.log('No valid saved config found');
+                }
+            }
+        }
+
+        // Toggle Firebase config panel
+        function toggleConfigPanel() {
+            const panel = document.getElementById('configPanel');
+            panel.classList.toggle('hidden');
+        }
+
+        // Disconnect Firebase and clear credentials
+        function disconnectFirebase() {
+            if (!confirm('Are you sure you want to disconnect from Firebase and delete saved credentials?')) {
+                return;
+            }
+
+            // Stop device if running
+            if (isRunning) {
+                stopDevice();
+            }
+
+            // Clear localStorage
+            localStorage.removeItem('firebaseConfig');
+
+            // Clear the textarea
+            document.getElementById('firebaseConfigInput').value = '';
+
+            // Reset Firebase variables
+            firebaseInitialized = false;
+            db = null;
+
+            // Update UI
+            document.getElementById('firebaseStatus').textContent = '☁️ Firebase: Not Connected';
+            document.getElementById('firebaseStatus').classList.remove('connected');
+            document.getElementById('firebaseStatus').classList.add('disconnected');
+            document.getElementById('cloudStorage').textContent = '☁️ Not Connected';
+
+            console.log('🔌 Firebase disconnected and credentials cleared');
+            alert('✅ Firebase disconnected and credentials cleared!\n\nYou will need to re-enter your credentials to reconnect.');
+        }
+
+        // Initialize Firebase
+        function initializeFirebase() {
+            const configInput = document.getElementById('firebaseConfigInput').value;
+            
+            try {
+                const firebaseConfig = JSON.parse(configInput);
+                
+                // Initialize Firebase
+                if (!firebaseInitialized) {
+                    firebase.initializeApp(firebaseConfig);
+                    db = firebase.firestore();
+                    firebaseInitialized = true;
+                }
+                
+                // Save config to localStorage
+                localStorage.setItem('firebaseConfig', configInput);
+                
+                // Update UI
+                document.getElementById('firebaseStatus').textContent = '☁️ Firebase: Connected';
+                document.getElementById('firebaseStatus').classList.remove('disconnected');
+                document.getElementById('firebaseStatus').classList.add('connected');
+                document.getElementById('cloudStorage').textContent = '☁️ Firestore';
+                
+                // Hide config panel
+                toggleConfigPanel();
+                
+                console.log('✅ Firebase initialized successfully');
+                alert('✅ Successfully connected to Firebase Firestore!');
+                
+            } catch (error) {
+                console.error('❌ Firebase initialization error:', error);
+                alert('❌ Error: Invalid Firebase configuration. Please check your config and try again.\n\n' + error.message);
+            }
+        }
+
+        // Setup event listeners
+        function setupEventListeners() {
+            document.getElementById('startBtn').addEventListener('click', startDevice);
+            document.getElementById('stopBtn').addEventListener('click', stopDevice);
+            document.getElementById('resetBtn').addEventListener('click', resetData);
+            document.getElementById('exportBtn').addEventListener('click', exportData);
+        }
+
+        // Initialize charts
+        function initCharts() {
+            const tempHumidityCtx = document.getElementById('tempHumidityChart').getContext('2d');
+            const cpuCtx = document.getElementById('cpuChart').getContext('2d');
+
+            tempHumidityChart = new Chart(tempHumidityCtx, {
+                type: 'line',
+                data: {
+                    labels: [],
+                    datasets: [
+                        {
+                            label: 'Temperature (°C)',
+                            data: [],
+                            borderColor: '#f97316',
+                            backgroundColor: 'rgba(249, 115, 22, 0.1)',
+                            tension: 0.4
+                        },
+                        {
+                            label: 'Humidity (%)',
+                            data: [],
+                            borderColor: '#3b82f6',
+                            backgroundColor: 'rgba(59, 130, 246, 0.1)',
+                            tension: 0.4
+                        }
+                    ]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: true,
+                    plugins: {
+                        legend: { display: true }
+                    },
+                    scales: {
+                        y: { beginAtZero: true }
+                    }
+                }
+            });
+
+            cpuChart = new Chart(cpuCtx, {
+                type: 'line',
+                data: {
+                    labels: [],
+                    datasets: [{
+                        label: 'CPU Usage (%)',
+                        data: [],
+                        borderColor: '#a855f7',
+                        backgroundColor: 'rgba(168, 85, 247, 0.1)',
+                        tension: 0.4,
+                        fill: true
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: true,
+                    plugins: {
+                        legend: { display: true }
+                    },
+                    scales: {
+                        y: {
+                            beginAtZero: true,
+                            max: 100
+                        }
+                    }
+                }
+            });
+
+            console.log('✅ Charts initialized');
+        }
+
+        // Generate sensor data
+        function generateSensorData() {
+            const temp = (20 + Math.random() * 15).toFixed(1);
+            const humidity = (40 + Math.random() * 40).toFixed(1);
+            const cpu = (10 + Math.random() * 80).toFixed(1);
+            const timestamp = new Date().toLocaleTimeString();
+
+            return {
+                temperature: parseFloat(temp),
+                humidity: parseFloat(humidity),
+                cpuUsage: parseFloat(cpu),
+                timestamp: timestamp,
+                timestampFull: new Date().toISOString(),
+                deviceId: 'device_001'
+            };
+        }
+
+        // Push data to Firebase Firestore
+        async function pushToFirestore(data) {
+            if (!firebaseInitialized || !db) {
+                console.log('⚠️ Firebase not initialized, skipping cloud push');
+                return false;
+            }
+
+            try {
+                const docRef = await db.collection('sensor_data').add(data);
+                console.log('✅ Data pushed to Firestore:', docRef.id);
+                return true;
+            } catch (error) {
+                console.error('❌ Error pushing to Firestore:', error);
+                return false;
+            }
+        }
+
+        // Start device
+        function startDevice() {
+            if (isRunning) return;
+
+            if (!firebaseInitialized) {
+                alert('⚠️ Firebase not configured! Data will only be stored locally.\n\nClick "Configure Firebase" to set up cloud storage.');
+            }
+
+            isRunning = true;
+            document.getElementById('startBtn').disabled = true;
+            document.getElementById('stopBtn').disabled = false;
+            document.getElementById('statusText').textContent = 'Connected';
+            document.getElementById('deviceStatus').textContent = '🟢 Active';
+            document.getElementById('statusIndicator').classList.add('connected');
+
+            collectData(); // Initial reading
+            intervalId = setInterval(collectData, UPDATE_INTERVAL);
+
+            console.log('✅ Device started');
+        }
+
+        // Stop device
+        function stopDevice() {
+            if (!isRunning) return;
+
+            isRunning = false;
+            clearInterval(intervalId);
+            document.getElementById('startBtn').disabled = false;
+            document.getElementById('stopBtn').disabled = true;
+            document.getElementById('statusText').textContent = 'Disconnected';
+            document.getElementById('deviceStatus').textContent = '🔴 Idle';
+            document.getElementById('statusIndicator').classList.remove('connected');
+
+            console.log('⏹️ Device stopped');
+        }
+
+        // Collect data
+        async function collectData() {
+            const data = generateSensorData();
+            
+            // Push to Firestore
+            await pushToFirestore(data);
+            
+            // Store data locally
+            sensorData.push(data);
+            if (sensorData.length > MAX_POINTS) {
+                sensorData.shift();
+            }
+
+            // Update display
+            updateDisplay(data);
+            updateCharts(data);
+            updateStatistics();
+
+            console.log('📊 Data collected:', data);
+        }
+
+        // Update display
+        function updateDisplay(data) {
+            document.getElementById('tempValue').textContent = data.temperature.toFixed(1) + '°C';
+            document.getElementById('humidityValue').textContent = data.humidity.toFixed(1) + '%';
+            document.getElementById('cpuValue').textContent = data.cpuUsage.toFixed(1) + '%';
+            document.getElementById('lastUpdate').textContent = data.timestamp;
+            document.getElementById('dataPoints').textContent = sensorData.length;
+        }
+
+        // Update charts
+        function updateCharts(data) {
+            tempHumidityChart.data.labels.push(data.timestamp);
+            tempHumidityChart.data.datasets[0].data.push(data.temperature);
+            tempHumidityChart.data.datasets[1].data.push(data.humidity);
+            cpuChart.data.labels.push(data.timestamp);
+            cpuChart.data.datasets[0].data.push(data.cpuUsage);
+
+            if (tempHumidityChart.data.labels.length > MAX_POINTS) {
+                tempHumidityChart.data.labels.shift();
+                tempHumidityChart.data.datasets[0].data.shift();
+                tempHumidityChart.data.datasets[1].data.shift();
+                cpuChart.data.labels.shift();
+                cpuChart.data.datasets[0].data.shift();
+            }
+
+            tempHumidityChart.update('none');
+            cpuChart.update('none');
+        }
+
+        // Update statistics
+        function updateStatistics() {
+            if (sensorData.length === 0) return;
+
+            const avgTemp = (sensorData.reduce((sum, d) => sum + d.temperature, 0) / sensorData.length).toFixed(1);
+            const avgHumidity = (sensorData.reduce((sum, d) => sum + d.humidity, 0) / sensorData.length).toFixed(1);
+            const avgCpu = (sensorData.reduce((sum, d) => sum + d.cpuUsage, 0) / sensorData.length).toFixed(1);
+
+            document.getElementById('tempAvg').textContent = avgTemp + '°C';
+            document.getElementById('humidityAvg').textContent = avgHumidity + '%';
+            document.getElementById('cpuAvg').textContent = avgCpu + '%';
+        }
+
+        // Reset data
+        function resetData() {
+            if (sensorData.length === 0 || confirm('Are you sure you want to reset all LOCAL data?\n\n(Note: This will NOT delete data from Firestore)')) {
+                sensorData = [];
+                
+                tempHumidityChart.data.labels = [];
+                tempHumidityChart.data.datasets[0].data = [];
+                tempHumidityChart.data.datasets[1].data = [];
+                cpuChart.data.labels = [];
+                cpuChart.data.datasets[0].data = [];
+                
+                tempHumidityChart.update();
+                cpuChart.update();
+
+                document.getElementById('tempValue').textContent = '0.0°C';
+                document.getElementById('humidityValue').textContent = '0.0%';
+                document.getElementById('cpuValue').textContent = '0.0%';
+                document.getElementById('tempAvg').textContent = '0.0°C';
+                document.getElementById('humidityAvg').textContent = '0.0%';
+                document.getElementById('cpuAvg').textContent = '0.0%';
+                document.getElementById('dataPoints').textContent = '0';
+                document.getElementById('lastUpdate').textContent = '--:--:--';
+
+                console.log('🔄 Local data reset');
+            }
+        }
+
+        // Export data
+        function exportData() {
+            if (sensorData.length === 0) {
+                alert('No data to export!');
+                return;
+            }
+
+            const dataStr = JSON.stringify(sensorData, null, 2);
+            const dataBlob = new Blob([dataStr], { type: 'application/json' });
+            const url = URL.createObjectURL(dataBlob);
+            const link = document.createElement('a');
+            link.href = url;
+            link.download = `iot-data-${Date.now()}.json`;
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+            URL.revokeObjectURL(url);
+
+            console.log('📥 Data exported');
+        }
+    </script>
+</body>
+</html>
